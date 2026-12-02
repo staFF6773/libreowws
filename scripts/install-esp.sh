@@ -13,7 +13,7 @@ SET_DEFAULT="${SET_DEFAULT:-0}"
 
 if [[ "$EUID" -ne 0 ]]; then
     echo "error: ejecuta este script como root" >&2
-    echo "ejemplo: nix shell nixpkgs#efibootmgr -c sudo -E env \"PATH=\$PATH\" ./scripts/install-esp.sh" >&2
+    echo "ejemplo: nix shell nixpkgs#efibootmgr -c sudo -E ./scripts/install-esp.sh" >&2
     exit 1
 fi
 if [[ ! -d /sys/firmware/efi ]]; then
@@ -47,11 +47,14 @@ if [[ -z "$DISK" || -z "$PARTNUM" ]]; then
     exit 1
 fi
 
-EFIBOOTMGR="$(command -v efibootmgr || true)"
-if [[ -z "$EFIBOOTMGR" ]] && command -v nix >/dev/null 2>&1; then
-    EFIBOOTMGR="$(nix build --no-link --print-out-paths 'nixpkgs#efibootmgr')/bin/efibootmgr"
-fi
+EFIBOOTMGR="${EFIBOOTMGR:-}"
 if [[ -z "$EFIBOOTMGR" ]]; then
+    EFIBOOTMGR="$(command -v efibootmgr || true)"
+fi
+if [[ -z "$EFIBOOTMGR" ]] && command -v nix >/dev/null 2>&1; then
+    EFIBOOTMGR="$(nix build --no-link --print-out-paths 'nixpkgs#efibootmgr^out')/bin/efibootmgr"
+fi
+if [[ -z "$EFIBOOTMGR" || ! -x "$EFIBOOTMGR" ]]; then
     echo "error: falta efibootmgr" >&2
     exit 1
 fi
