@@ -1,0 +1,17 @@
+[package]
+name = "libreowws-test-payload"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "panic_handler"] }
+
+[workspace]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
