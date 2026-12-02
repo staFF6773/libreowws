@@ -40,6 +40,9 @@ pub fn collect_nvram() -> Vec<BootEntry> {
         let Some(entry) = parse_load_option(index, &data) else {
             continue;
         };
+        if entry.loader_path().is_none() {
+            continue;
+        }
 
         if current_path
             .as_ref()

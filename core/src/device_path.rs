@@ -144,4 +144,13 @@ mod tests {
     fn rejects_truncated_paths() {
         assert!(!is_valid(&[0x04, 0x04, 8, 0, 1, 2]));
     }
+
+    #[test]
+    fn ignores_device_paths_without_a_file() {
+        let bytes = vec![
+            0x05, 0x01, 0x09, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x7f, 0xff, 0x04, 0x00,
+        ];
+        assert!(is_valid(&bytes));
+        assert_eq!(file_path(&bytes), None);
+    }
 }
