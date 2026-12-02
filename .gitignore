@@ -1,0 +1,7 @@
+/target
+/dist
+/tests/payload/target
+*.img
+*.ppm
+*.png
+.DS_Store
