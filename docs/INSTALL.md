@@ -41,7 +41,28 @@ Resultado:
 dist/libreowws.efi
 ```
 
-## Copiar a la ESP
+## Instalacion asistida
+
+El script copia el binario y `config/libreowws-hardware.cfg` a la ESP, hace una
+copia de seguridad del directorio anterior y crea una entrada UEFI. No cambia
+`BootOrder` ni el cargador por defecto.
+
+```sh
+nix shell nixpkgs#efibootmgr -c \
+  sudo -E env "PATH=$PATH" ./scripts/install-esp.sh
+```
+
+Para arrancar libreowws solo en el siguiente reinicio:
+
+```sh
+BOOT_NEXT=1 nix shell nixpkgs#efibootmgr -c \
+  sudo -E env "PATH=$PATH" ./scripts/install-esp.sh
+```
+
+Para cambiar el orden de arranque de forma permanente, usa
+`SET_DEFAULT=1` solo despues de comprobar que libreowws funciona.
+
+## Copiar a la ESP manualmente
 
 Localiza la ESP:
 
