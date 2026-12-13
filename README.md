@@ -1,126 +1,66 @@
-# libreowws
+libreowws
+=========
 
-Gestor de arranque UEFI minimalista, escrito en Rust `no_std` y pensado con la
-filosofia de libreboot: software libre, pocas dependencias, sin red, sin
-telemetria y facil de auditar.
+libreowws es un pequeño gestor de arranque para máquinas x86_64 con UEFI.
+Al encender el equipo, presenta un menú en la consola del firmware. Si
+nadie toca el teclado, arranca la entrada predeterminada al cabo de unos
+segundos.
 
-`libreowws` no es un fork de GRUB. Es una aplicacion EFI pequena que descubre
-entradas UEFI, lee una configuracion INI y lanza cargadores o kernels.
+Está escrito en Rust `no_std`. Sigue una idea sencilla, inspirada en
+Libreboot: mantener el código pequeño, con pocas dependencias y fácil de
+revisar. No usa la red ni recopila datos de telemetría.
 
-## Estado
+Cómo funciona
+-------------
 
-MVP funcional:
+libreowws consulta las entradas de arranque del firmware (`BootOrder` y
+`Boot####`) y busca cargadores conocidos de Linux y Windows en la partición
+del sistema EFI (ESP). También puedes añadir entradas a mano.
 
-- Arranque como aplicacion EFI `x86_64`.
-- Menu de texto con navegacion, timeout y entrada por defecto.
-- Deteccion de entradas `Boot####`/`BootOrder` de la NVRAM.
-- Deteccion de Windows y cargadores Linux conocidos en la ESP.
-- Chainload de imagenes EFI con `LoadImage` + `StartImage`.
-- Arranque directo de Linux con kernel EFI stub + initrd desde FAT32.
-- Deteccion de macOS Intel mediante entradas NVRAM.
-- Configuracion INI propia.
-- Build reproducible con toolchain fijado.
-- Pruebas unitarias de la logica de configuracion, menu y device paths.
-- Probado en QEMU/OVMF con un payload EFI de prueba y con un kernel Linux
-  7.2.9 + initrd de NixOS.
+Si ya usas GRUB, puedes seguir usándolo. Basta con indicar la ruta de su
+ejecutable EFI. Para arrancar Linux directamente, necesitas un kernel con
+EFI stub y un initrd, ambos en la ESP.
 
-## Limitaciones principales
+Compilación
+-----------
 
-- Solo UEFI x86_64. No hay BIOS legacy ni payload de coreboot/libreboot.
-- Solo lee FAT32/ESP. No lee kernels en ext4, btrfs, APFS ni HFS+.
-- macOS solo en Macs Intel con UEFI. Apple Silicon no usa UEFI y no esta
-  soportado.
-- Secure Boot bloquea binarios sin firmar.
-- No es un gestor grafico; usa la consola de texto del firmware.
+Desde la raíz del árbol de fuentes, con rustup y GCC instalados, ejecuta
 
-Lee [docs/LIMITATIONS.md](docs/LIMITATIONS.md) antes de instalarlo.
+    ./scripts/build.sh
 
-## Compilar
+El script prepara Rust 1.98.1 y el destino `x86_64-unknown-uefi` mediante
+rustup. El ejecutable queda en `dist/libreowws.efi`.
 
-Requisitos:
+En NixOS, ejecuta `nix-shell` antes de compilar. El entorno incluye también
+las herramientas para la prueba que sigue.
 
-- Rust 1.98.1 o compatible con el target `x86_64-unknown-uefi`.
-- `rustup` con el target instalado.
-- `gcc` para el enlazador.
-- `mtools` y `dosfstools` para crear la imagen ESP.
-- QEMU y OVMF para probar.
+Primera prueba
+--------------
 
-```sh
-rustup target add x86_64-unknown-uefi
-./scripts/build.sh
-```
+Puedes probar el menú sin instalar nada en la partición EFI del equipo.
+Necesitas QEMU, OVMF, mtools y dosfstools.
 
-El binario queda en `dist/libreowws.efi`.
+    BUILD_PAYLOAD=1 ./scripts/build.sh
+    CONFIG=tests/qemu.cfg ./scripts/make-esp.sh
+    ./scripts/run-qemu.sh
 
-En NixOS:
+Al cabo de tres segundos, libreowws debería ejecutar un pequeño programa
+EFI que imprime un mensaje y devuelve el control. La segunda entrada del
+menú apunta a un archivo inexistente a propósito. Selecciónala para ver
+cómo se comporta el gestor cuando falta un cargador.
 
-```sh
-nix-shell
-./scripts/build.sh
-```
+Si el script no encuentra el firmware, indica dónde está la imagen.
 
-Para construir tambien el payload de prueba:
+    OVMF_FD=/ruta/OVMF.fd ./scripts/run-qemu.sh
 
-```sh
-BUILD_PAYLOAD=1 ./scripts/build.sh
-```
+Para probar la lógica del menú y el lector de configuración en Linux,
+ejecuta `cargo test -p libreowws-core`. Véase [Pruebas](docs/TESTING.md).
 
-## Probar en QEMU
+Configuración
+-------------
 
-```sh
-./scripts/make-esp.sh
-./scripts/run-qemu.sh
-```
-
-El script busca `OVMF.fd` automaticamente. Tambien puedes indicarlo:
-
-```sh
-OVMF_FD=/ruta/OVMF.fd ./scripts/run-qemu.sh
-```
-
-Para una prueba automatica sin ventana:
-
-```sh
-QEMU_DISPLAY=none ./scripts/run-qemu.sh
-```
-
-## Instalar
-
-1. Compila `libreowws.efi`.
-2. Copia el binario y la configuracion a la ESP.
-3. Crea una entrada UEFI con `efibootmgr`.
-
-Ejemplo orientativo, sustituye `sdX` y `1` por tu disco y particion EFI:
-
-```sh
-sudo mkdir -p /boot/efi/EFI/libreowws
-sudo cp dist/libreowws.efi /boot/efi/EFI/libreowws/
-sudo cp config/libreowws.cfg /boot/efi/EFI/libreowws/
-sudo efibootmgr -c -d /dev/sdX -p 1 -L "libreowws" \
-  -l '\EFI\libreowws\libreowws.efi'
-```
-
-Comprueba con `efibootmgr -v` y guarda una entrada de recuperacion al firmware
-o a tu cargador anterior antes de cambiar el orden de arranque.
-
-Mas detalles en [docs/INSTALL.md](docs/INSTALL.md).
-
-## Configuracion
-
-Archivo por defecto:
-
-```text
-\EFI\libreowws\libreowws.cfg
-```
-
-Tambien se busca:
-
-```text
-\EFI\BOOT\libreowws.cfg
-\libreowws.cfg
-```
-
-Ejemplo:
+El archivo habitual es `\EFI\libreowws\libreowws.cfg`. Este ejemplo espera
+cinco segundos antes de arrancar GRUB.
 
 ```ini
 [menu]
@@ -135,37 +75,40 @@ chainload = \EFI\Linux\grubx64.efi
 [entry.windows]
 title = Windows
 chainload = \EFI\Microsoft\Boot\bootmgfw.efi
-
-[entry.macos]
-title = macOS
-nvram = macOS
 ```
 
-Referencia completa en [docs/CONFIG.md](docs/CONFIG.md).
+En `default` se escribe el identificador que sigue a `entry.`. Si se omite,
+se usa la primera entrada. Las rutas parten de la raíz de la ESP. Ajusta
+la de GRUB a la ubicación que use tu distribución.
 
-## Filosofia
+El [archivo de ejemplo](config/libreowws.cfg) incluye también el arranque
+directo de Linux y una entrada de macOS para equipos Intel. Consulta la
+[referencia de configuración](docs/CONFIG.md) para conocer las demás opciones.
 
-- GPL-3.0-or-later.
-- Sin red, sin telemetria y sin actualizaciones automaticas.
-- Sin blobs propietarios anadidos por el proyecto.
-- Dependencias minimas.
-- Toolchain y `Cargo.lock` fijados.
-- Sin confianza implicita en claves Secure Boot de terceros.
-- Documentacion y decisiones tecnicas visibles.
+Instalación
+-----------
 
-Mas en [docs/PHILOSOPHY.md](docs/PHILOSOPHY.md).
+**libreowws es experimental.** Antes de instalarlo, haz una copia de la
+ESP, guarda la salida de `efibootmgr -v` y comprueba que puedes elegir tu
+cargador anterior desde el firmware. Ten a mano un medio de recuperación.
 
-## Estructura
+Sigue la [guía de instalación](docs/INSTALL.md) para copiar el ejecutable
+y registrar la entrada UEFI. Prueba esa entrada desde el menú del firmware
+antes de dejarla como predeterminada.
 
-```text
-core/        logica independiente de UEFI, con tests en host
-src/         aplicacion EFI: consola, FAT32, NVRAM, chainload
-config/      configuracion de ejemplo
-scripts/     build, creacion de ESP y QEMU
-tests/       payload EFI de prueba y configuracion QEMU
-docs/        arquitectura, instalacion, configuracion y limitaciones
-```
+Limitaciones
+------------
 
-## Licencia
+- Solo admite UEFI x86_64. No funciona con BIOS clásico ni Apple Silicon.
+- Lee FAT32. No puede cargar un kernel desde ext4, Btrfs, APFS o HFS+.
+- Con Secure Boot activo, el firmware debe confiar en la firma del binario.
 
-GPL-3.0-or-later. Consulta [LICENSE](LICENSE).
+Véanse las [limitaciones conocidas](docs/LIMITATIONS.md), la descripción
+de la [arquitectura](docs/ARCHITECTURE.md) y la
+[filosofía del proyecto](docs/PHILOSOPHY.md).
+
+Licencia
+--------
+
+libreowws es software libre. Se distribuye bajo la [GNU GPL](LICENSE),
+versión 3 o cualquier versión posterior.
